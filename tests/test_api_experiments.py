@@ -199,3 +199,76 @@ async def test_data_endpoint_after_completed_has_outputs(
     assert body["output_range"]["min"] is not None
     assert body["output_range"]["max"] is not None
     assert body["output_range"]["min"] <= body["output_range"]["max"]
+
+
+async def test_concurrent_run_admission_with_delayed_runner() -> None:
+    from pulse_research.api.models import ExperimentStatus
+    from pulse_research.api.store import InMemoryStore
+
+    store = InMemoryStore()
+    release = asyncio.Event()
+    done = asyncio.Event()
+    invocations: list[uuid.UUID] = []
+
+    class DelayedRunner:
+        async def run(self, experiment_id: uuid.UUID) -> None:
+            invocations.append(experiment_id)
+            # Do not claim status in the runner; the route must reserve it first.
+            await release.wait()
+            exp = store.get(experiment_id)
+            assert exp is not None
+            exp.status = ExperimentStatus.COMPLETED
+            exp.progress = 1.0
+            done.set()
+
+    app = create_app(store=store, runner=DelayedRunner())
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as ac:
+        created = (await ac.post("/experiments", json={"name": "claim", "n_base": 4})).json()
+        endpoint = f"/experiments/{created['id']}/run"
+        try:
+            responses = await asyncio.gather(ac.post(endpoint), ac.post(endpoint))
+            assert sorted(r.status_code for r in responses) == [202, 409]
+            assert (await ac.get(f"/experiments/{created['id']}")).json()["status"] == "running"
+            await asyncio.sleep(0)
+            assert invocations == [uuid.UUID(created["id"])]
+        finally:
+            release.set()
+            await asyncio.wait_for(done.wait(), 2)
+        assert (await ac.post(endpoint)).status_code == 409
+
+
+async def test_scheduler_failure_releases_only_unscheduled_claim(monkeypatch: pytest.MonkeyPatch) -> None:
+    from pulse_research.api.models import ExperimentStatus
+    from pulse_research.api.store import InMemoryStore
+
+    store = InMemoryStore()
+    done = asyncio.Event()
+    invocations = []
+
+    class FakeRunner:
+        async def run(self, experiment_id: uuid.UUID) -> None:
+            invocations.append(experiment_id)
+            exp = store.get(experiment_id)
+            assert exp is not None
+            exp.status = ExperimentStatus.COMPLETED
+            done.set()
+
+    real_create_task = asyncio.create_task
+
+    def fail_fake_runner(coro, *args, **kwargs):
+        if getattr(coro, "__qualname__", "").endswith("FakeRunner.run"):
+            raise RuntimeError("synthetic scheduler error")
+        return real_create_task(coro, *args, **kwargs)
+
+    app = create_app(store=store, runner=FakeRunner())
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as ac:
+        created = (await ac.post("/experiments", json={"name": "rollback", "n_base": 4})).json()
+        endpoint = f"/experiments/{created['id']}/run"
+        with monkeypatch.context() as m:
+            m.setattr(asyncio, "create_task", fail_fake_runner)
+            assert (await ac.post(endpoint)).status_code == 503
+        assert (await ac.get(f"/experiments/{created['id']}")).json()["status"] == "pending"
+        assert invocations == []
+        assert (await ac.post(endpoint)).status_code == 202
+        await asyncio.wait_for(done.wait(), 2)
+        assert len(invocations) == 1

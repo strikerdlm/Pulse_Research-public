@@ -47,7 +47,7 @@ function Console() {
 
           <div className="mt-8">
             <HairlineRule label="selected run" />
-            <ExperimentDetail key={selected} experimentId={selected} />
+            <ExperimentDetail experimentId={selected} />
           </div>
         </div>
 
