@@ -117,7 +117,7 @@ function HufnerPanel() {
       <div className="my-10 flex flex-col items-center text-center">
         {/* The corrected time as a typographically composed identity */}
         <div
-          className="font-display text-ink flex items-center gap-4"
+          className="font-display text-ink flex flex-wrap justify-center items-center gap-2 sm:gap-4"
           style={{ fontVariationSettings: '"opsz" 60, "SOFT" 30, "WONK" 0' }}
         >
           <span className="italic text-signal text-[44px] leading-none">t̂</span>
@@ -156,7 +156,7 @@ function HufnerPanel() {
         </div>
       </div>
 
-      <dl className="mt-6 grid grid-cols-3 gap-x-3 gap-y-2 text-[9px] uppercase tracking-[0.18em] font-mono">
+      <dl className="mt-6 grid grid-cols-1 sm:grid-cols-3 gap-x-3 gap-y-2 text-[9px] uppercase tracking-[0.18em] font-mono">
         <ConstantCell label="Hb" value={`${HUFNER.hb_g_per_dL}`} unit="g/dL" />
         <ConstantCell label="PaCO₂" value={`${HUFNER.paco2_mmHg}`} unit="mmHg" />
         <ConstantCell label="RQ" value={`${HUFNER.rq}`} unit="—" />
@@ -201,7 +201,7 @@ function WhinneryPanel() {
         </span>
       </header>
 
-      <div className="grid grid-cols-3 gap-3 mb-4">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4">
         <Metric
           big={`${(WHINNERY.bin_fraction_in_envelope * 100).toFixed(0)} %`}
           small="in envelope"
@@ -356,7 +356,7 @@ function AblationPanel() {
         </span>
       </header>
 
-      <div className="flex items-center justify-between gap-4 my-6">
+      <div className="flex flex-col sm:flex-row items-center justify-between gap-4 my-6">
         <AblationCell
           label="ablated"
           equation="CaO₂ ratio → 1"
@@ -441,7 +441,7 @@ function AblationCell({
 function DeltaArrow({ value }: { value: number }) {
   return (
     <div className="flex flex-col items-center text-center px-2">
-      <span className="text-signal font-display text-[20px] leading-none">→</span>
+      <span className="text-signal font-display text-[20px] leading-none rotate-90 sm:rotate-0">→</span>
       <span className="font-mono text-[9px] uppercase tracking-[0.22em] text-ink-faded mt-1">
         Δ S₁
       </span>
@@ -470,7 +470,7 @@ function ConformalPanel() {
         </span>
       </header>
 
-      <div className="grid grid-cols-4 gap-3 mb-4">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">
         <Metric
           big={CONFORMAL.marginal_coverage.toFixed(4)}
           small={`vs. ${CONFORMAL.target.toFixed(2)} target`}

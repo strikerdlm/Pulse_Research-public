@@ -1,3 +1,4 @@
+import { formatCreatedAt } from "../formatCreatedAt";
 import type { ExperimentSummary } from "../types";
 import { StatusPill } from "./StatusPill";
 
@@ -5,11 +6,6 @@ interface Props {
   experiments: ExperimentSummary[];
   selectedId: string | null;
   onSelect: (id: string) => void;
-}
-
-function fmtTime(iso: string): string {
-  const d = new Date(iso);
-  return d.toISOString().replace("T", " ").slice(0, 19) + "Z";
 }
 
 export function ExperimentsTable({ experiments, selectedId, onSelect }: Props) {
@@ -29,9 +25,12 @@ export function ExperimentsTable({ experiments, selectedId, onSelect }: Props) {
   return (
     <div
       data-testid="experiments-table"
-      className="border border-rule bg-panel"
+      className="overflow-x-auto border border-rule bg-panel"
+      role="region"
+      aria-label="Experiment register"
+      tabIndex={0}
     >
-      <table className="w-full font-mono text-[12px]">
+      <table className="w-full min-w-[44rem] font-mono text-[12px]">
         <thead className="text-[10px] uppercase tracking-[0.18em] text-ink-faded border-b border-rule">
           <tr>
             <Th>id</Th>
@@ -64,9 +63,14 @@ export function ExperimentsTable({ experiments, selectedId, onSelect }: Props) {
                   </span>
                 </Td>
                 <Td>
-                  <span className={isSelected ? "text-ink" : "text-ink/90"}>
+                  <button
+                    type="button"
+                    aria-pressed={isSelected}
+                    aria-label={`Inspect ${e.name}, ${e.id.slice(0, 8)}`}
+                    className="min-h-11 text-left underline underline-offset-4 decoration-rule-bright hover:text-signal aria-pressed:text-signal [overflow-wrap:anywhere]"
+                  >
                     {e.name}
-                  </span>
+                  </button>
                 </Td>
                 <Td align="right" mono>{e.n_base}</Td>
                 <Td align="right" mono>{e.n_design_rows}</Td>
@@ -74,7 +78,7 @@ export function ExperimentsTable({ experiments, selectedId, onSelect }: Props) {
                 <Td><StatusPill status={e.status} /></Td>
                 <Td>
                   <span className="text-ink-faded text-[10px]">
-                    {fmtTime(e.created_at)}
+                    {formatCreatedAt(e.created_at)}
                   </span>
                 </Td>
               </tr>
@@ -95,6 +99,7 @@ function Th({
 }) {
   return (
     <th
+      scope="col"
       className={`px-3 py-2 font-normal ${
         align === "right" ? "text-right" : "text-left"
       }`}

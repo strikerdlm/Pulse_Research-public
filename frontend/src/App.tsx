@@ -26,18 +26,28 @@ function Console() {
       <Hero />
       <ValidationLab />
 
-      <div className="px-6 py-8 max-w-[1400px] grid grid-cols-1 lg:grid-cols-[1fr_360px] gap-6">
-        <div>
+      <div className="px-6 py-8 max-w-[1400px] grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_360px] gap-6">
+        <div className="min-w-0">
           <HairlineRule label="register" />
-          <ExperimentsTable
-            experiments={exps.data ?? []}
-            selectedId={selected}
-            onSelect={setSelected}
-          />
+          {exps.isPending && <p role="status">Loading experiments…</p>}
+          {exps.isError && (
+            <p role="alert" className="py-3 text-warn">
+              {exps.data ? "Refresh failed. Showing the last register." : "Could not load experiments."}{" "}
+              <button type="button" className="underline" disabled={exps.isFetching}
+                onClick={() => void exps.refetch()}>Retry</button>
+            </p>
+          )}
+          {exps.data && (!exps.isError || exps.data.length > 0) && (
+            <ExperimentsTable
+              experiments={exps.data}
+              selectedId={selected}
+              onSelect={setSelected}
+            />
+          )}
 
           <div className="mt-8">
             <HairlineRule label="selected run" />
-            <ExperimentDetail experimentId={selected} />
+            <ExperimentDetail key={selected} experimentId={selected} />
           </div>
         </div>
 
@@ -69,7 +79,7 @@ function Console() {
         </aside>
       </div>
 
-      <footer className="border-t border-rule px-6 py-4 mt-8 font-mono text-[10px] uppercase tracking-[0.22em] text-ink-quiet flex justify-between">
+      <footer className="border-t border-rule px-6 py-4 mt-8 font-mono text-[10px] uppercase tracking-[0.22em] text-ink-faded flex flex-wrap gap-3 justify-between">
         <span>PULSE_RESEARCH // v0.1.0 // MIT</span>
         <span>strikerdlm / Pulse_Research</span>
       </footer>

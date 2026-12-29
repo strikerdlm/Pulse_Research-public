@@ -4,6 +4,7 @@ import {
   useRunExperiment,
 } from "../hooks/useExperiments";
 import { useExperimentEvents } from "../hooks/useExperimentEvents";
+import { formatCreatedAt } from "../formatCreatedAt";
 import { DesignSpacePlot } from "./DesignSpacePlot";
 import { HairlineRule } from "./HairlineRule";
 import { ShapBarPanel } from "./ShapBarPanel";
@@ -19,7 +20,8 @@ interface Props {
 export function ExperimentDetail({ experimentId }: Props) {
   const detail = useExperiment(experimentId);
   const data = useExperimentData(experimentId);
-  const event = useExperimentEvents(experimentId);
+  const settled = detail.data?.status === "completed" || detail.data?.status === "failed";
+  const event = useExperimentEvents(settled ? null : experimentId);
   const run = useRunExperiment();
 
   if (!experimentId) {
@@ -35,6 +37,16 @@ export function ExperimentDetail({ experimentId }: Props) {
     );
   }
 
+  if (detail.isError && !detail.data) {
+    return (
+      <p role="alert" className="border border-rule p-6 text-warn">
+        Could not load the selected experiment.{" "}
+        <button type="button" className="underline" disabled={detail.isFetching}
+          onClick={() => void detail.refetch()}>Retry</button>
+      </p>
+    );
+  }
+
   if (detail.isLoading || !detail.data) {
     return (
       <div className="border border-rule bg-panel p-12">
@@ -46,9 +58,12 @@ export function ExperimentDetail({ experimentId }: Props) {
   }
 
   const exp = detail.data;
-  const liveProgress = event?.progress ?? exp.progress;
-  const liveStatus = event?.status ?? exp.status;
-  const canRun = liveStatus === "pending";
+  // Polling can overtake the stream. A delayed event must never reopen a run.
+  const current = settled || (exp.status === "running" && event?.status === "pending")
+    ? exp : event ?? exp;
+  const liveStatus = current.status;
+  const liveProgress = liveStatus === "running" ? Math.max(exp.progress, current.progress) : current.progress;
+  const canRun = liveStatus === "pending" && !detail.isError;
 
   const variant =
     liveStatus === "completed"
@@ -61,7 +76,14 @@ export function ExperimentDetail({ experimentId }: Props) {
 
   return (
     <article className="border border-rule bg-panel">
-      <header className="px-6 py-4 flex items-baseline justify-between border-b border-rule">
+      {detail.isError && (
+        <p role="alert" className="px-6 pt-4 text-warn">
+          Refresh failed. Showing the last known state.{" "}
+          <button type="button" className="underline" disabled={detail.isFetching}
+            onClick={() => void detail.refetch()}>Retry</button>
+        </p>
+      )}
+      <header className="px-6 py-4 flex flex-wrap gap-3 items-baseline justify-between border-b border-rule [overflow-wrap:anywhere]">
         <div>
           <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-ink-faded">
             exp / {exp.id.slice(0, 8)}
@@ -96,7 +118,7 @@ export function ExperimentDetail({ experimentId }: Props) {
         <Field label="seed" value={exp.seed.toString()} />
         <Field
           label="created"
-          value={new Date(exp.created_at).toISOString().slice(0, 19).replace("T", " ")}
+          value={formatCreatedAt(exp.created_at)}
           small
         />
       </div>
@@ -116,7 +138,7 @@ export function ExperimentDetail({ experimentId }: Props) {
               : "border-rule text-ink-quiet cursor-not-allowed"
           }`}
         >
-          {canRun ? "▸ commence run" : `cannot run · ${liveStatus}`}
+          {detail.isError ? "Waiting for refresh" : run.isPending ? "Starting…" : canRun ? "▸ commence run" : `cannot run · ${liveStatus}`}
         </button>
         {run.isError && (
           <p className="mt-2 font-mono text-[10px] text-warn">
@@ -135,8 +157,14 @@ export function ExperimentDetail({ experimentId }: Props) {
             outputRange={data.data.output_range}
             subtitle={`${data.data.n_returned} / ${data.data.n_design_rows} rows · seed ${exp.seed}`}
           />
+        ) : data.isError ? (
+          <p role="alert" className="text-warn">
+            Could not load the design.{" "}
+            <button type="button" className="underline" disabled={data.isFetching}
+              onClick={() => void data.refetch()}>Retry</button>
+          </p>
         ) : (
-          <div className="bg-panel border border-rule p-12 text-center">
+          <div className="bg-panel border border-rule p-12 text-center" role="status">
             <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-ink-faded">
               loading design…
             </p>

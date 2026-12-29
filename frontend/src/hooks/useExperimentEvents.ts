@@ -9,38 +9,41 @@ import type { StatusEvent } from "../types";
  * status so the browser does not retry indefinitely.
  */
 export function useExperimentEvents(id: string | null): StatusEvent | null {
-  const [event, setEvent] = useState<StatusEvent | null>(null);
+  const [latest, setLatest] = useState<{ id: string; event: StatusEvent } | null>(null);
 
   useEffect(() => {
-    if (!id) {
-      setEvent(null);
-      return;
+    if (!id || typeof EventSource === "undefined") return;
+
+    const source = new EventSource(api.experiments.eventsUrl(id));
+    function close() {
+      source.removeEventListener("status", onStatus);
+      source.onerror = null;
+      source.close();
     }
-    setEvent(null);
 
-    const url = api.experiments.eventsUrl(id);
-    const source = new EventSource(url);
-
-    source.addEventListener("status", (ev) => {
+    function onStatus(message: Event) {
+      if (!id) return;
+      let event: StatusEvent;
       try {
-        const payload = JSON.parse((ev as MessageEvent).data) as StatusEvent;
-        setEvent(payload);
-        if (payload.status === "completed" || payload.status === "failed") {
-          source.close();
-        }
+        event = JSON.parse((message as MessageEvent).data);
       } catch {
-        // Ignore parse errors; the server controls payload format.
+        return;
       }
-    });
+      if (!event || !["pending", "running", "completed", "failed"].includes(event.status)
+        || !Number.isFinite(event.progress) || event.progress < 0 || event.progress > 1) return;
 
+      setLatest({ id, event });
+      if (event.status === "completed" || event.status === "failed") close();
+    }
+
+    source.addEventListener("status", onStatus);
     source.onerror = () => {
-      source.close();
+      // The detail query continues polling after a disconnect.
+      setLatest(null);
+      close();
     };
-
-    return () => {
-      source.close();
-    };
+    return close;
   }, [id]);
 
-  return event;
+  return latest?.id === id ? latest.event : null;
 }

@@ -72,4 +72,18 @@ describe("ExperimentsTable", () => {
     expect(screen.getByTestId("status-pill-pending")).toBeInTheDocument();
     expect(screen.getByTestId("status-pill-completed")).toBeInTheDocument();
   });
+
+  it("exposes the current selection and activates an experiment only once", () => {
+    const onSelect = vi.fn();
+    render(<ExperimentsTable experiments={FIXTURE} selectedId={FIXTURE[0].id} onSelect={onSelect} />);
+    expect(screen.getByRole("button", { name: /baseline-21pct-o2/ })).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(screen.getByRole("button", { name: /altitude-25k/ }));
+    expect(onSelect).toHaveBeenCalledTimes(1);
+    expect(onSelect).toHaveBeenCalledWith(FIXTURE[1].id);
+  });
+
+  it("keeps the register usable if a date cannot be parsed", () => {
+    render(<ExperimentsTable experiments={[{ ...FIXTURE[0], created_at: "" }]} selectedId={null} onSelect={() => {}} />);
+    expect(screen.getByText("Date unavailable")).toBeInTheDocument();
+  });
 });
