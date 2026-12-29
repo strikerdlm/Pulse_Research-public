@@ -4,6 +4,8 @@ import {
   useRunExperiment,
 } from "../hooks/useExperiments";
 import { useExperimentEvents } from "../hooks/useExperimentEvents";
+import { useRunMonitor } from "../hooks/useRunMonitor";
+import { ApiError } from "../api/client";
 import { formatCreatedAt } from "../formatCreatedAt";
 import { DesignSpacePlot } from "./DesignSpacePlot";
 import { HairlineRule } from "./HairlineRule";
@@ -20,9 +22,12 @@ interface Props {
 export function ExperimentDetail({ experimentId }: Props) {
   const detail = useExperiment(experimentId);
   const data = useExperimentData(experimentId);
-  const settled = detail.data?.status === "completed" || detail.data?.status === "failed";
-  const event = useExperimentEvents(settled ? null : experimentId);
+  const snapshot = detail.data?.id === experimentId ? detail.data : undefined;
+  const settled = snapshot?.status === "completed" || snapshot?.status === "failed";
+  const stream = useExperimentEvents(experimentId, !settled);
+  const { current, markStartRequested, clearRejectedStart } = useRunMonitor(experimentId, snapshot, stream.event);
   const run = useRunExperiment();
+  const ownMutation = run.variables === experimentId;
 
   if (!experimentId) {
     return (
@@ -37,7 +42,7 @@ export function ExperimentDetail({ experimentId }: Props) {
     );
   }
 
-  if (detail.isError && !detail.data) {
+  if (detail.isError && !snapshot) {
     return (
       <p role="alert" className="border border-rule p-6 text-warn">
         Could not load the selected experiment.{" "}
@@ -47,7 +52,7 @@ export function ExperimentDetail({ experimentId }: Props) {
     );
   }
 
-  if (detail.isLoading || !detail.data) {
+  if (detail.isLoading || !snapshot) {
     return (
       <div className="border border-rule bg-panel p-12">
         <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-ink-faded">
@@ -57,13 +62,10 @@ export function ExperimentDetail({ experimentId }: Props) {
     );
   }
 
-  const exp = detail.data;
-  // Polling can overtake the stream. A delayed event must never reopen a run.
-  const current = settled || (exp.status === "running" && event?.status === "pending")
-    ? exp : event ?? exp;
+  const exp = snapshot;
   const liveStatus = current.status;
-  const liveProgress = liveStatus === "running" ? Math.max(exp.progress, current.progress) : current.progress;
-  const canRun = liveStatus === "pending" && !detail.isError;
+  const liveProgress = current.progress;
+  const canRun = liveStatus === "pending" && !current.startRequested && !current.conflict && !detail.isError;
 
   const variant =
     liveStatus === "completed"
@@ -83,6 +85,9 @@ export function ExperimentDetail({ experimentId }: Props) {
             onClick={() => void detail.refetch()}>Retry</button>
         </p>
       )}
+      {current.conflict && <p role="alert" className="px-6 pt-4 text-warn">Conflicting terminal statuses. Verify the experiment on the server; no restart is permitted.</p>}
+      {stream.disconnected && !settled && <p role="status" className="px-6 pt-4 text-ink-faded">Live stream disconnected. Retaining observed progress while polling the server.</p>}
+      {current.startRequested && liveStatus === "pending" && <p role="status" className="px-6 pt-4 text-ink-faded">Start requested. Waiting for server confirmation; this request will not be resubmitted automatically.</p>}
       <header className="px-6 py-4 flex flex-wrap gap-3 items-baseline justify-between border-b border-rule [overflow-wrap:anywhere]">
         <div>
           <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-ink-faded">
@@ -130,17 +135,29 @@ export function ExperimentDetail({ experimentId }: Props) {
       <div className="px-6 pb-6">
         <button
           type="button"
-          disabled={!canRun || run.isPending}
-          onClick={() => run.mutate(exp.id)}
+          disabled={!canRun || (ownMutation && run.isPending)}
+          onClick={() => {
+            if (!canRun) return;
+            markStartRequested();
+            run.mutate(exp.id, {
+              onError: async (error) => {
+                // Only this explicit server rollback response permits a manual retry of the same ID.
+                if (error instanceof ApiError && error.status === 503 && error.detail === "could not schedule experiment") {
+                  const refreshed = await detail.refetch();
+                  if (refreshed.isSuccess && refreshed.data?.id === exp.id && refreshed.data.status === "pending") clearRejectedStart();
+                }
+              },
+            });
+          }}
           className={`border px-4 py-2 font-mono text-[11px] uppercase tracking-[0.2em] transition-colors ${
             canRun
               ? "border-signal/60 text-signal hover:bg-signal/10"
               : "border-rule text-ink-quiet cursor-not-allowed"
           }`}
         >
-          {detail.isError ? "Waiting for refresh" : run.isPending ? "Starting…" : canRun ? "▸ commence run" : `cannot run · ${liveStatus}`}
+          {detail.isError ? "Waiting for refresh" : (ownMutation && run.isPending) ? "Starting…" : current.startRequested && liveStatus === "pending" ? "Awaiting confirmation" : canRun ? "▸ commence run" : `cannot run · ${liveStatus}`}
         </button>
-        {run.isError && (
+        {ownMutation && run.isError && (
           <p className="mt-2 font-mono text-[10px] text-warn">
             {(run.error as Error).message}
           </p>

@@ -176,12 +176,18 @@ async def run_experiment(
     exp = store.get(experiment_id)
     if exp is None:
         raise HTTPException(status_code=404, detail="experiment not found")
-    if exp.status is not ExperimentStatus.PENDING:
+    if not store.claim_pending(experiment_id):
         raise HTTPException(
             status_code=409,
             detail=f"experiment is {exp.status.value}; cannot start run",
         )
-    task = asyncio.create_task(runner.run(experiment_id))
+    coroutine = runner.run(experiment_id)
+    try:
+        task = asyncio.create_task(coroutine)
+    except Exception as scheduling_error:
+        coroutine.close()
+        store.release_unscheduled_claim(experiment_id)
+        raise HTTPException(status_code=503, detail="could not schedule experiment") from scheduling_error
     _RUNNING_TASKS.add(task)
     task.add_done_callback(_RUNNING_TASKS.discard)
     return {"id": str(experiment_id), "status": "accepted"}

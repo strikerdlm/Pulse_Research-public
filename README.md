@@ -208,6 +208,8 @@ uvicorn pulse_research.api.app:create_app --factory --reload
 
 The FastAPI app exposes experiment lifecycle endpoints, an SSE event stream, and `/api/sobol/{experiment_id}` for the tornado panel.
 
+The live console retains the highest observed progress and terminal evidence for each run while switching selections or recovering from a lost stream. A start request is not automatically resubmitted; conflicting terminal observations require review. The API reserves a pending experiment before scheduling its task, preventing duplicate admission within the same in-memory store. A scheduling failure releases that reservation and returns HTTP 503; only a confirmed pending state permits a manual retry. This is a single-process software reliability safeguard, not durable recovery across server restarts, a distributed lock, or physiological validation. No model, benchmark or frozen snapshot is changed.
+
 ## Scope and limitations
 
 Validation and headline claims are scoped to the **rapid-onset regime** defined by peak +Gz ≥ 4.7 G and onset rate ≥ 1.0 G/s. Gradual-onset profiles, peak +Gz ≥ 9 G, and severe hypobaric exposures beyond the mild-hypobaric tier are out of scope. The CGEM regressor used by the acceleration arm is trained predominantly on rapid-onset centrifuge profiles and does not extrapolate well to gradual-onset induction times.

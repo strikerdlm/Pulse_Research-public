@@ -67,3 +67,19 @@ class InMemoryStore:
     def list(self) -> list[Experiment]:
         with self._lock:
             return list(self._experiments.values())
+
+    def claim_pending(self, experiment_id: UUID) -> bool:
+        """Reserve a pending experiment before any asynchronous task is scheduled."""
+        with self._lock:
+            exp = self._experiments.get(experiment_id)
+            if exp is None or exp.status is not ExperimentStatus.PENDING:
+                return False
+            exp.status = ExperimentStatus.RUNNING
+            return True
+
+    def release_unscheduled_claim(self, experiment_id: UUID) -> None:
+        """Only the claimant calls this if scheduling fails before a task exists."""
+        with self._lock:
+            exp = self._experiments.get(experiment_id)
+            if exp is not None and exp.status is ExperimentStatus.RUNNING:
+                exp.status = ExperimentStatus.PENDING
