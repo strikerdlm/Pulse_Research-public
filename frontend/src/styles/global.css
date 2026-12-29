@@ -11,13 +11,13 @@
   --color-rule-bright: #2f3d54;
 
   --color-ink: #e8e3d6;
-  --color-ink-faded: #6b7283;
-  --color-ink-quiet: #3a4252;
+  --color-ink-faded: #a5adbd;
+  --color-ink-quiet:  #8792a6;
 
   --color-signal: #d4a657;
   --color-signal-dim: #8b6e3a;
   --color-trace: #7fb4c9;
-  --color-warn: #c44545;
+  --color-warn: #f38080;
   --color-spec: #82a87c;
 }
 
@@ -114,4 +114,20 @@ body {
 }
 .reveal {
   animation: reveal 480ms ease-out both;
+}
+
+:where(button, input, select, [tabindex]):focus-visible {
+  outline: 2px solid var(--color-signal);
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .signal-dot, .reveal { animation: none; }
+}
+
+/* ECharts recalculates its explicit pixel width asynchronously on resize.
+   Keep the SVG surface inside its column during the breakpoint change. */
+.echarts-for-react > div:first-child {
+  max-width: 100%;
+  overflow: clip;
 }

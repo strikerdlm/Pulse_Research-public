@@ -25,15 +25,10 @@ export function MissionControl() {
   const health = useHealth();
   const runnerInfo = useRunnerInfo();
 
-  const [clock, setClock] = useState(() => new Date());
-  useEffect(() => {
-    const t = setInterval(() => setClock(new Date()), 1000);
-    return () => clearInterval(t);
-  }, []);
-
   const total = exps.data?.length ?? 0;
   const running = exps.data?.filter((e) => e.status === "running").length ?? 0;
   const completed = exps.data?.filter((e) => e.status === "completed").length ?? 0;
+  const count = (n: number, width?: number) => exps.data ? pad(n, width) : "—";
 
   const ok = health.isSuccess;
   const activeKind = runnerInfo.data?.active_kind;
@@ -43,29 +38,39 @@ export function MissionControl() {
       data-testid="mission-control"
       className="border-b border-rule bg-panel/60 backdrop-blur"
     >
-      <div className="px-6 py-2 flex items-center gap-8 text-[10px] uppercase tracking-[0.2em] font-mono text-ink-faded">
+      <div className="px-4 sm:px-6 py-3 flex flex-wrap items-center gap-x-4 xl:gap-x-8 gap-y-2 text-[10px] uppercase tracking-[0.2em] font-mono text-ink-faded">
         <span className="flex items-center gap-2">
           <span className={`signal-dot ${ok ? "" : "signal-dot-warn"}`} />
           <span className="text-ink">
-            {ok ? "LINK / NOMINAL" : "LINK / SEEKING"}
+            {ok ? "LINK / NOMINAL" : health.isError ? "LINK / OFFLINE" : "LINK / SEEKING"}
           </span>
         </span>
 
-        <span className="text-rule-bright">/</span>
+        <span aria-hidden="true" className="hidden xl:inline text-rule-bright">/</span>
 
-        <Field label="UTC"      value={fmtClock(clock)} />
-        <Field label="RUNS"     value={pad(total)}      />
-        <Field label="ACTIVE"   value={pad(running, 2)} accent={running > 0} />
-        <Field label="DONE"     value={pad(completed)}  />
+        <UtcClock />
+        <Field label="RUNS"     value={count(total)}      />
+        <Field label="ACTIVE"   value={count(running, 2)} accent={running > 0} />
+        <Field label="DONE"     value={count(completed)}  />
         <Field label="API"      value={health.data?.version ?? "—"} />
 
-        <span className="ml-auto flex items-center gap-3 text-ink-faded">
-          <span>MISSION_CTRL // CGEM-PULSE / hypoxia surrogate</span>
+        <span className="lg:ml-auto flex flex-wrap items-center gap-3 text-ink-faded">
+          <span className="hidden lg:inline">MISSION_CTRL // CGEM-PULSE / hypoxia surrogate</span>
           {activeKind && <RunnerBadge kind={activeKind} />}
         </span>
       </div>
     </header>
   );
+}
+
+function UtcClock() {
+  const [clock, setClock] = useState(() => new Date());
+  useEffect(() => {
+    const t = setInterval(() => setClock(new Date()), 1000);
+    return () => clearInterval(t);
+  }, []);
+
+  return <Field label="UTC" value={fmtClock(clock)} />;
 }
 
 interface FieldProps {

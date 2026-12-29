@@ -41,7 +41,10 @@ export function useExperiment(id: string | null) {
     queryKey: id ? KEYS.detail(id) : ["experiments", "_none"],
     queryFn: () => api.experiments.get(id as string),
     enabled: Boolean(id),
-    refetchInterval: 2_000,
+    refetchInterval: (query) => {
+      const status = query.state.data?.status;
+      return status === "completed" || status === "failed" ? false : 2_000;
+    },
   });
 }
 
