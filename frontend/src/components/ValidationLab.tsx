@@ -11,7 +11,7 @@
  *   2. Whinnery envelope — ECharts scatter, 8 in-scope bins vs WF2013 means,
  *      with within-bin distribution-envelope band.
  *   3. Coupling-layer ablation — before/after S₁[FiO₂] contrast.
- *   4. Conformal coverage — Mondrian altitude-tier bar chart.
+ *   4. Conformal coverage — pooled calibration and descriptive FiO₂ tiers.
  */
 import { useMemo } from "react";
 import ReactECharts from "echarts-for-react";
@@ -47,7 +47,7 @@ export function ValidationLab() {
             §3 · phase 7.3 validation snapshot
           </p>
           <p className="font-mono text-[10px] uppercase tracking-[0.28em] text-ink-quiet">
-            release {PHASE_TAG.release} · {PHASE_TAG.commit_short}
+            snapshot ref {PHASE_TAG.release} · {PHASE_TAG.commit_short}
           </p>
         </div>
 
@@ -60,7 +60,7 @@ export function ValidationLab() {
             fontVariationSettings: '"opsz" 60, "SOFT" 30, "WONK" 0',
           }}
         >
-          <span className="text-signal italic">Calibrated</span> against{" "}
+          <span className="text-signal italic">Compared</span> with a corpus of{" "}
           <span className="italic">{WHINNERY.corpus_total}</span> centrifuge episodes;
           <br />
           coupled by a closed-form ratio with{" "}
@@ -68,13 +68,13 @@ export function ValidationLab() {
         </h2>
 
         <p className="mt-6 max-w-[58ch] font-display text-[13px] leading-[1.65] text-ink-faded">
-          Four diagnostics drawn from the frozen Phase 7.3 export bundle:
+          The frozen Phase 7.3 snapshot shows four diagnostics:
           the Hüfner coupling layer that introduces the hypoxia channel
           analytically; the Whinnery & Forster (2013) within-bin
           distribution-envelope plausibility check; the coupling-layer
           ablation that isolates the FiO₂ variance contribution; and the
-          Mondrian-stratified split-conformal coverage diagnostic over the
-          deterministic composite output.
+          split-conformal coverage of the deterministic composite output.
+          Calibration uses simulated rows, not the centrifuge episodes.
         </p>
       </div>
 
@@ -88,8 +88,8 @@ export function ValidationLab() {
         {/* Panel 3 — Coupling ablation contrast */}
         <AblationPanel />
 
-        {/* Panel 4 — Conformal coverage Mondrian strata */}
-        <ConformalPanel />
+        {/* Phase 7.3 driver: scripts/run_phase7_3.py::split_conformal_coverage */}
+        <ConformalPanel method="split_conformal_marginal" summary={CONFORMAL} />
       </div>
 
       {/* Bottom coordinate band — directional check */}
@@ -454,118 +454,115 @@ function DeltaArrow({ value }: { value: number }) {
 
 /* ─────────────────────────────────────────────────────────────────────── */
 
-function ConformalPanel() {
-  const option = useMemo(() => buildConformalOption(), []);
+type CoverageSummary = {
+  alpha: number;
+  target: number;
+  n_cal: number;
+  n_test: number;
+  q_hat_s: number;
+  marginal_coverage: number;
+  mc_propagation: number;
+  strata: readonly { name: string; n: number; coverage: number }[];
+};
+
+// Display the simulated exposure, not an inferred altitude for a pilot.
+// Boundaries: src/pulse_research/sensitivity/strata.py::fio2_tier.
+const tierRanges = new Map([
+  ["normo", "FiO₂ ≥ 0.20"],
+  ["hypo3000", "0.16 ≤ FiO₂ < 0.20"],
+  ["hypo4000", "FiO₂ < 0.16"],
+]);
+
+function validCoverage(s: CoverageSummary) {
+  const count = (n: number) => Number.isSafeInteger(n) && n > 0;
+  const rate = (x: number) => Number.isFinite(x) && x >= 0 && x <= 1;
+  return count(s.n_cal) && count(s.n_test)
+    && rate(s.alpha) && s.alpha > 0 && s.alpha < 1
+    && rate(s.target) && Math.abs(s.target + s.alpha - 1) < 1e-9
+    && Number.isFinite(s.q_hat_s) && s.q_hat_s >= 0
+    && rate(s.marginal_coverage)
+    && Array.isArray(s.strata) && s.strata.length === tierRanges.size
+    && s.strata.every(t => t && tierRanges.has(t.name) && count(t.n) && rate(t.coverage))
+    && new Set(s.strata.map(t => t.name)).size === tierRanges.size
+    && s.strata.reduce((total, t) => total + t.n, 0) === s.n_test;
+}
+
+export function ConformalPanel({ method, summary: s }: {
+  method?: string;
+  summary: CoverageSummary;
+}) {
+  const title = "Split-conformal coverage";
+  if (method !== "split_conformal_marginal" || !validCoverage(s)) {
+    return (
+      <article aria-label={title} className="bg-panel p-6 lg:col-span-7">
+        <h3>{title}</h3>
+        <p role="status">Coverage unavailable: check the calibration method and snapshot data.</p>
+      </article>
+    );
+  }
 
   return (
-    <article className="bg-panel p-6 lg:col-span-7">
-      <header className="flex items-baseline justify-between mb-4">
-        <PanelLabel
-          ordinal="04"
-          title="Split-conformal coverage"
-          subtitle={`α = ${CONFORMAL.alpha} · Mondrian by altitude tier`}
-        />
-        <span className="font-mono text-[9px] uppercase tracking-[0.22em] text-ink-quiet">
-          §3.4
-        </span>
-      </header>
-
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">
-        <Metric
-          big={CONFORMAL.marginal_coverage.toFixed(4)}
-          small={`vs. ${CONFORMAL.target.toFixed(2)} target`}
-          accent
-        />
-        <Metric
-          big={`${(CONFORMAL.q_hat_s * 1000).toFixed(1)} ms`}
-          small="q̂ (half-width)"
-        />
-        <Metric
-          big={`${CONFORMAL.n_test}`}
-          small="n_test"
-        />
-        <Metric
-          big={CONFORMAL.mc_propagation.toFixed(4)}
-          small="MC sigma"
-        />
+    <article aria-label={title} className="min-w-0 bg-panel p-4 sm:p-6 lg:col-span-7">
+      <PanelLabel ordinal="04" title={title} subtitle="§3.4" />
+      <p className="mt-4 text-xs leading-relaxed text-ink-faded">
+        One threshold from {s.n_cal} calibration rows sets the same interval
+        half-width for every test row (α = {s.alpha.toFixed(2)}).
+      </p>
+      <div className="my-5 grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <Metric big={s.marginal_coverage.toFixed(4)} small="Pooled coverage" accent />
+        <Metric big={s.target.toFixed(2)} small="Pooled target" />
+        <Metric big={`${(s.q_hat_s * 1000).toFixed(1)} ms`} small="Half-width" />
+        <Metric big={String(s.n_test)} small="Test rows" />
       </div>
 
-      <ReactECharts option={option} style={{ height: 220 }} opts={{ renderer: "svg" }} />
+      <table className="w-full text-left text-[11px] sm:text-xs tabular-nums">
+        <caption className="text-left font-display text-base text-ink pb-2">
+          Observed coverage by simulated FiO₂
+        </caption>
+        <thead className="text-ink-faded">
+          <tr>
+            <th scope="col" className="font-normal">Tier</th>
+            <th scope="col" className="font-normal text-right">Test n</th>
+            <th scope="col" className="font-normal text-right">Coverage</th>
+          </tr>
+        </thead>
+        <tbody>
+          {s.strata.map(t => (
+            <tr key={t.name} className="border-t border-rule-bright">
+              <th scope="row" className="py-2 font-normal">{tierRanges.get(t.name)}</th>
+              <td className="pl-2 text-right">{t.n}</td>
+              <td className="pl-3 text-right">
+                <div className="flex items-center justify-end gap-3">
+                  <span aria-hidden="true" className="hidden sm:block grow h-1.5 bg-rule-bright">
+                    <span className={`block h-full ${t.n < 10 ? "bg-warn" : "bg-trace"}`}
+                      style={{ width: `${100 * t.coverage}%` }} />
+                  </span>
+                  {t.coverage.toFixed(4)}
+                </div>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
 
-      <p className="mt-3 font-mono text-[9.5px] uppercase tracking-[0.18em] text-ink-quiet leading-[1.7]">
-        Coverage is over the surrogate's reproduction of the deterministic
-        CGEM × Hüfner composite, not over real-pilot variability. The
-        4 000 m stratum (n=2) is statistically uninformative and is shown for
-        completeness only.
+      <p className="mt-3 text-xs leading-relaxed text-ink-faded">
+        These are descriptive results. There is no tier-specific calibration
+        or guarantee. Coverage concerns the deterministic CGEM × Hüfner output,
+        not pilot variability.
+      </p>
+      {s.strata.filter(t => t.n < 10).map(t => (
+        <p key={t.name} className="mt-1 text-xs text-warn">
+          {tierRanges.get(t.name)} (n={t.n}): too few test rows to assess reliability.
+        </p>
+      ))}
+      <p className="mt-4 border-t border-rule-bright pt-3 text-xs text-ink-faded">
+        Monte Carlo propagation (separate diagnostic):{" "}
+        <span className="text-ink">
+          {Number.isFinite(s.mc_propagation) ? s.mc_propagation.toFixed(4) : "unavailable"}
+        </span>
       </p>
     </article>
   );
-}
-
-function buildConformalOption() {
-  const labels = CONFORMAL.strata.map((s) => `${s.label}  (n=${s.n})`);
-  const coverages = CONFORMAL.strata.map((s) => +s.coverage.toFixed(4));
-  const isDegenerate = CONFORMAL.strata.map((s) => s.n < 10);
-
-  return {
-    backgroundColor: "transparent",
-    grid: { left: 180, right: 60, top: 12, bottom: 36 },
-    xAxis: {
-      type: "value",
-      min: 0.8,
-      max: 1.05,
-      axisLine: { lineStyle: { color: RULE } },
-      axisTick: { lineStyle: { color: RULE } },
-      axisLabel: {
-        color: INK_FADED,
-        fontFamily: "Space Mono, monospace",
-        fontSize: 10,
-        formatter: (v: number) => v.toFixed(2),
-      },
-      splitLine: { lineStyle: { color: INK_QUIET, type: "dashed", opacity: 0.3 } },
-    },
-    yAxis: {
-      type: "category",
-      data: labels,
-      axisLine: { lineStyle: { color: RULE } },
-      axisTick: { show: false },
-      axisLabel: {
-        color: "#e8e3d6",
-        fontFamily: "Space Mono, monospace",
-        fontSize: 10,
-      },
-    },
-    series: [
-      // Background reference bar showing the 0.90 target line position
-      {
-        type: "bar",
-        data: coverages.map((c, i) =>
-          isDegenerate[i] ? { value: c, itemStyle: { color: WARN, opacity: 0.7 } } : { value: c, itemStyle: { color: TRACE } },
-        ),
-        barWidth: 22,
-        label: {
-          show: true,
-          position: "right",
-          color: "#e8e3d6",
-          fontFamily: "Space Mono, monospace",
-          fontSize: 11,
-          formatter: (p: { value: number }) => p.value.toFixed(4),
-        },
-        markLine: {
-          symbol: ["none", "none"],
-          lineStyle: { color: SIGNAL, type: "dashed", width: 1.5, opacity: 0.8 },
-          label: {
-            color: SIGNAL,
-            fontFamily: "Space Mono, monospace",
-            fontSize: 9,
-            formatter: "α = 0.10",
-          },
-          data: [{ xAxis: CONFORMAL.target }],
-        },
-        z: 2,
-      },
-    ],
-  };
 }
 
 /* ─────────────────────────────────────────────────────────────────────── */
@@ -655,4 +652,3 @@ function Metric({
     </div>
   );
 }
-
