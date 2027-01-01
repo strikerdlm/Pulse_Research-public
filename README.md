@@ -83,19 +83,29 @@ Anchored on the Whinnery & Forster (2013) centrifuge corpus (888 G-LOC episodes 
 | Directional check: median corrected time at FiO₂ < 0.16 | 8.9 s | `exports/whinnery_anchor.json` |
 | Directional check: median corrected time at FiO₂ > 0.30 | 10.0 s | (same) |
 
-Conformal coverage is over the surrogate's reproduction of the deterministic CGEM × Hüfner composite output — an emulator-calibration diagnostic, not a prediction interval on real-pilot variability.
+**What the coverage measures.** The [Phase 7.3 driver](scripts/run_phase7_3.py#L125-L203) fits one interval half-width to the absolute residuals of **461 pooled calibration rows**. It applies that threshold to **461 separate test rows**. Overall coverage was 0.9067 against a nominal target of 0.90. The rows describe the emulator's reproduction of the deterministic CGEM × Hüfner output, not variability among pilots. The centrifuge corpus is a separate aggregate comparison, not the calibration set.
+
+Only after applying that interval does the driver group the test outcomes by [simulated FiO₂](src/pulse_research/sensitivity/strata.py). These are descriptive rates from the [frozen snapshot](frontend/src/data/phase73Snapshot.ts#L48-L62):
+
+| Simulated FiO₂ | Test rows | Observed coverage |
+|---|---:|---:|
+| FiO₂ ≥ 0.20 | 431 | 0.9026 |
+| 0.16 ≤ FiO₂ < 0.20 | 28 | 0.9643 |
+| FiO₂ < 0.16 | 2 | 1.0000 |
+
+Two test rows cannot establish reliability in the lowest tier. The pooled target is **not** a guarantee for each tier. [Mondrian calibration](https://mapie.readthedocs.io/en/v0.9.2/theoretical_description_mondrian.html) would calibrate within each group. The [general wrapper](src/pulse_research/conformal/wrap.py#L203-L231) supports that option, but this driver does not use it. The separate [Monte Carlo diagnostic](scripts/run_phase7_3.py#L71-L122) is not the split-conformal estimate or a standard deviation.
 
 <div align="center">
   <a href="docs/assets/dashboard-validation-lab.png">
     <img src="docs/assets/dashboard-validation-lab.png" alt="Validation Lab — Hüfner coupling, Whinnery envelope, coupling-layer ablation, split-conformal coverage" width="820"/>
   </a>
   <br/>
-  <sub><i>Validation Lab section of the console — each panel binds to a JSON export under <code>exports/</code>.</i></sub>
+  <sub><i>Historical screenshot. Panel 04 now distinguishes pooled calibration from coverage by FiO₂.</i></sub>
 </div>
 
 ## Dashboard
 
-A single-page React 19 + Vite + ECharts console exposes the live Phase 7.3 snapshot. Every panel is bound to a JSON artefact written by the deterministic pipeline; the dashboard never re-computes a number from scratch.
+The React 19 + Vite + ECharts console separates live experiments from the [Validation Lab](frontend/src/components/ValidationLab.tsx). The latter displays a transcribed Phase 7.3 snapshot. It neither fetches the original exports nor recalibrates the model.
 
 <div align="center">
   <a href="docs/assets/dashboard-full-page.png">
@@ -129,7 +139,7 @@ flowchart TB
 
   GP["ARD Matérn-5/2 Gaussian processes<br/>(one per arm, on its active design columns)"]
   HUF["Multiplicative composition through<br/>Hüfner CaO₂(S_aO₂, P_aO₂) ratio<br/><b>(no fitted parameter)</b>"]
-  CONF["Split-conformal calibration (Vovk et al., 2005)<br/>Mondrian-stratified by altitude tier"]
+  CONF["Split-conformal calibration (Vovk et al., 2005)<br/>One pooled threshold across FiO₂ tiers"]
   OUT["Corrected G-LOC tolerance time<br/>+ marginal coverage interval"]
 
   ACC --> GP
@@ -197,7 +207,7 @@ npm install
 npm run dev              # http://localhost:5173, proxies /api → :8000
 ```
 
-The frontend exposes a single-page console with live experiment status (SSE), parallel-coordinates design-space plot, Sobol tornado, SHAP-style bar diagnostics, and a Validation Lab section that visualises the Phase 7.3 snapshot (Hüfner coupling typography, Whinnery envelope, coupling-layer ablation, Mondrian conformal coverage) directly from the static snapshot — no backend required.
+The frontend exposes a single-page console with live experiment status (SSE), parallel-coordinates design-space plot, Sobol tornado, SHAP-style bar diagnostics, and a Validation Lab section that visualises the Phase 7.3 snapshot (Hüfner coupling typography, Whinnery envelope, coupling-layer ablation, pooled split-conformal coverage with descriptive FiO₂ tiers) directly from the static snapshot — no backend required.
 
 ### Backend (optional, for the live console)
 
